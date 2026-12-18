@@ -56,6 +56,7 @@ function startOnlineBoardV2(st, side, timeId) {
   st.screen = "game";
   st.mode = "online";
   st.over = false;
+  st.summary = null;
   st.grid = startGrid();
   st.turn = "w";
   st.castle = cloneCastle(FRESH_CASTLE);
@@ -106,8 +107,8 @@ function bindConnV2(st, conn, isHost) {
       st.turn = mover === "w" ? "b" : "w";
       const nextLeg = validMoves(st.grid, st.turn, st);
       if (!nextLeg.length) {
-        st.over = true;
-        st.status = isKingAttackedStrict(st.grid, st.turn) ? "Поразка: мат" : "Нічия: пат";
+        const chk = isKingAttackedStrict(st.grid, st.turn);
+        finishV2Match(st, chk ? 0 : 0.5, chk ? "Мат" : "Пат");
       } else {
         st.status = st.turn === st.online.mySide ? "Онлайн: твій хід" : "Онлайн: хід суперника";
       }
@@ -122,12 +123,10 @@ function bindConnV2(st, conn, isHost) {
     } else if (msg.type === "draw_accept" && !st.over) {
       st.online.drawIncoming = false;
       st.online.drawSent = false;
-      st.over = true;
-      st.status = "Нічия за згодою";
+      finishV2Match(st, 0.5, "Нічия за згодою");
       draw();
     } else if (msg.type === "resign" && !st.over) {
-      st.over = true;
-      st.status = "Перемога: суперник здався";
+      finishV2Match(st, 1, "Суперник здався");
       draw();
     }
   });

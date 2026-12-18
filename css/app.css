@@ -70,3 +70,12 @@ html, body {
 .v2-inp { height: 42px; border-radius: 9px; border: 1px solid #32363F; background: #181A1F; color: #ECEEF2; padding: 0 12px; font-size: 14px; }
 .opp-bar { background: #1E2025; border: 1px solid #32363F; border-radius: 9px; padding: 8px 12px; display: flex; justify-content: space-between; font-size: 13px; color: #ECEEF2; cursor: pointer; }
 .opp-bar span:last-child { color: #DFC5A4; font-weight: 600; }
+
+.v2-lang { position: fixed; top: 14px; right: 16px; display: grid; grid-template-columns: 42px 42px; gap: 4px; z-index: 40; }
+.v2-lang-b { height: 28px; border-radius: 999px; border: 1px solid #32363F; background: #1E2025; color: #C5CAD3; font-size: 12px; font-weight: 700; cursor: pointer; }
+.v2-lang-b.on { background: #DFC5A4; border-color: #DFC5A4; color: #141518; }
+.v2-modal-bg { position: fixed; inset: 0; background: rgba(10, 11, 14, 0.76); display: grid; place-items: center; padding: 16px; z-index: 60; }
+.v2-modal { width: 100%; max-width: 360px; background: #181A1F; border: 1px solid #32363F; border-radius: 14px; padding: 18px; display: grid; gap: 10px; text-align: center; }
+.v2-m-title { font-size: 22px; font-weight: 800; letter-spacing: 1.5px; color: #F4F5F7; }
+.v2-m-sub { font-size: 13px; color: #DFC5A4; }
+.v2-m-meta { font-size: 12px; color: #B4B9C4; }

@@ -7,6 +7,7 @@ const appState = {
   clockStarted: false,
   lastTick: Date.now(),
   over: false,
+  summary: null,
   grid: startGrid(),
   turn: "w",
   castle: cloneCastle(FRESH_CASTLE),
@@ -25,6 +26,7 @@ function resetMatch(mode) {
   appState.screen = "game";
   appState.mode = mode;
   appState.over = false;
+  appState.summary = null;
   appState.grid = startGrid();
   appState.turn = "w";
   appState.castle = cloneCastle(FRESH_CASTLE);
@@ -49,8 +51,9 @@ function tickClock() {
   if (appState.turn === "w") appState.clockW = Math.max(0, appState.clockW - dt);
   else appState.clockB = Math.max(0, appState.clockB - dt);
   if (appState.clockW <= 0 || appState.clockB <= 0) {
-    appState.over = true;
-    appState.status = appState.clockW <= 0 ? "Час білих вийшов" : "Час чорних вийшов";
+    const wFlag = appState.clockW <= 0;
+    const sc = appState.mode === "online" ? ((wFlag ? "w" : "b") === appState.online.mySide ? 0 : 1) : (wFlag ? 0 : 1);
+    finishV2Match(appState, sc, wFlag ? "Час білих вийшов" : "Час чорних вийшов");
     draw();
     return;
   }
@@ -87,10 +90,9 @@ function tapSquare(r, c) {
       }
       const nextLeg = validMoves(appState.grid, appState.turn, appState);
       if (!nextLeg.length) {
-        appState.over = true;
-        appState.pack = null;
         const chk = isKingAttackedStrict(appState.grid, appState.turn);
-        appState.status = chk ? (appState.mode === "online" ? "Перемога: мат" : "Мат") : "Пат";
+        const sc = !chk ? 0.5 : (appState.mode === "online" ? (appState.turn !== appState.online.mySide ? 1 : 0) : (appState.turn === "b" ? 1 : 0));
+        finishV2Match(appState, sc, chk ? "Мат" : "Пат");
       } else {
         appState.pack = appState.mode === "trainer" ? buildTrainerPackV2(appState) : null;
         appState.status = appState.mode === "online"
@@ -109,8 +111,8 @@ function tapSquare(r, c) {
 function renderGridV2(grid, dots, pack, flipped) {
   const board = document.createElement("div");
   board.className = "board";
-  const rows = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] :;
-  const cols = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] :;
+  const rows = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+  const cols = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
   rows.forEach((r) => cols.forEach((c) => {
     const sq = document.createElement("div");
     const isSel = appState.screen === "game" && appState.selected && appState.selected[0] === r && appState.selected[1] === c;
@@ -195,7 +197,7 @@ function draw() {
     box.innerHTML = `<div class="tr-head">${appState.online.opp.name} пропонує нічию</div>`;
     const r = document.createElement("div"); r.className = "row-2";
     const ok = document.createElement("button"); ok.className = "btn primary"; ok.textContent = "Прийняти";
-    ok.onclick = () => { appState.online.drawIncoming = false; sendOnlineV2(appState, { type: "draw_accept" }); appState.over = true; appState.status = "Нічия за згодою"; draw(); };
+    ok.onclick = () => { appState.online.drawIncoming = false; sendOnlineV2(appState, { type: "draw_accept" }); finishV2Match(appState, 0.5, "Нічия за згодою"); draw(); };
     const no = document.createElement("button"); no.className = "btn"; no.textContent = "Відхилити";
     no.onclick = () => { appState.online.drawIncoming = false; sendOnlineV2(appState, { type: "draw_decline" }); draw(); };
     r.appendChild(ok); r.appendChild(no); box.appendChild(r); root.appendChild(box);
@@ -206,7 +208,7 @@ function draw() {
     dr.textContent = appState.online.drawSent ? "Запит надіслано" : "Нічия";
     dr.onclick = () => { if (!appState.over && !appState.online.drawSent) { appState.online.drawSent = true; sendOnlineV2(appState, { type: "draw_offer" }); draw(); } };
     const rs = document.createElement("button"); rs.className = "btn"; rs.textContent = "Здатися";
-    rs.onclick = () => { if (!appState.over) { sendOnlineV2(appState, { type: "resign" }); appState.over = true; appState.status = "Поразка: здача партії"; draw(); } };
+    rs.onclick = () => { if (!appState.over) { sendOnlineV2(appState, { type: "resign" }); finishV2Match(appState, 0, "Здача партії"); draw(); } };
     row.appendChild(dr); row.appendChild(rs);
   } else {
     const rev = document.createElement("button"); rev.className = "btn"; rev.textContent = "Аналіз";
@@ -223,4 +225,8 @@ function draw() {
   }
 }
 if (!window.__v2Clk) window.__v2Clk = setInterval(tickClock, 500);
+draw();
+
+const _v2BaseDraw = draw;
+draw = function () { _v2BaseDraw(); mountV2Overlays(appState); };
 draw();
