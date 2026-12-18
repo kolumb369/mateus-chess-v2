@@ -16,10 +16,12 @@ const appState = {
   reviewPly: 0,
   pack: null,
   selected: null,
+  online: makeOnlineStateV2(),
   status: "Твій хід (білі)"
 };
 
 function resetMatch(mode) {
+  stopOnlineV2(appState);
   appState.screen = "game";
   appState.mode = mode;
   appState.over = false;
@@ -60,6 +62,7 @@ function tickClock() {
 
 function tapSquare(r, c) {
   if (appState.over || appState.screen !== "game") return;
+  if (appState.mode === "online" && appState.turn !== appState.online.mySide) return;
   const leg = validMoves(appState.grid, appState.turn, appState);
   if (appState.selected) {
     const [sr, sc] = appState.selected;
@@ -68,6 +71,7 @@ function tapSquare(r, c) {
       const mover = appState.turn;
       stepPiece(appState.grid, mv, appState);
       appState.moves.push(mv);
+      if (appState.mode === "online") sendOnlineV2(appState, { type: "move", mv });
       if (!appState.clockStarted) { appState.clockStarted = true; appState.lastTick = Date.now(); }
       addMoveIncrement(appState, mover);
       appState.selected = null;
@@ -85,10 +89,13 @@ function tapSquare(r, c) {
       if (!nextLeg.length) {
         appState.over = true;
         appState.pack = null;
-        appState.status = isKingAttackedStrict(appState.grid, appState.turn) ? "Мат" : "Пат";
+        const chk = isKingAttackedStrict(appState.grid, appState.turn);
+        appState.status = chk ? (appState.mode === "online" ? "Перемога: мат" : "Мат") : "Пат";
       } else {
         appState.pack = appState.mode === "trainer" ? buildTrainerPackV2(appState) : null;
-        appState.status = appState.turn === "w" ? "Хід білих" : "Хід чорних";
+        appState.status = appState.mode === "online"
+          ? (appState.turn === appState.online.mySide ? "Онлайн: твій хід" : "Онлайн: хід суперника")
+          : (appState.turn === "w" ? "Хід білих" : "Хід чорних");
       }
       draw();
       return;
@@ -99,10 +106,12 @@ function tapSquare(r, c) {
   draw();
 }
 
-function renderGridV2(grid, dots, pack) {
+function renderGridV2(grid, dots, pack, flipped) {
   const board = document.createElement("div");
   board.className = "board";
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+  const rows = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] :;
+  const cols = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] :;
+  rows.forEach((r) => cols.forEach((c) => {
     const sq = document.createElement("div");
     const isSel = appState.screen === "game" && appState.selected && appState.selected[0] === r && appState.selected[1] === c;
     const isDot = dots.some((m) => m[2] === r && m[3] === c);
@@ -114,7 +123,7 @@ function renderGridV2(grid, dots, pack) {
     }
     sq.onclick = () => tapSquare(r, c);
     board.appendChild(sq);
-  }
+  }));
   if (pack) board.insertAdjacentHTML("beforeend", buildArrowsV2(pack));
   return board;
 }
@@ -132,64 +141,86 @@ function draw() {
       b.onclick = () => resetMatch(mode);
       root.appendChild(b);
     });
+    const onBtn = document.createElement("button");
+    onBtn.className = "btn";
+    onBtn.textContent = "Онлайн за кодом";
+    onBtn.onclick = () => { appState.screen = "online"; draw(); };
+    root.appendChild(onBtn);
     return;
   }
+  if (appState.screen === "online") { renderOnlineScreenV2(root, appState); return; }
   if (appState.screen === "review") {
     const info = analyzeReviewStep(appState.moves, appState.reviewPly, "w");
-    const st = document.createElement("div");
-    st.className = "status";
+    const st = document.createElement("div"); st.className = "status";
     st.textContent = `Аналіз · хід ${appState.reviewPly} / ${appState.moves.length}`;
     root.appendChild(st);
-    root.appendChild(renderGridV2(info.grid, [], null));
-    const note = document.createElement("div");
-    note.className = "tr-box tr-note";
-    note.textContent = info.text;
-    root.appendChild(note);
-    const nav = document.createElement("div");
-    nav.className = "row-2";
-    const prev = document.createElement("button");
-    prev.className = "btn";
-    prev.textContent = "‹ Назад";
+    root.appendChild(renderGridV2(info.grid, [], null, false));
+    const note = document.createElement("div"); note.className = "tr-box tr-note"; note.textContent = info.text; root.appendChild(note);
+    const nav = document.createElement("div"); nav.className = "row-2";
+    const prev = document.createElement("button"); prev.className = "btn"; prev.textContent = "‹ Назад";
     prev.onclick = () => { appState.reviewPly = Math.max(0, appState.reviewPly - 1); draw(); };
-    const next = document.createElement("button");
-    next.className = "btn";
-    next.textContent = "Вперед ›";
+    const next = document.createElement("button"); next.className = "btn"; next.textContent = "Вперед ›";
     next.onclick = () => { appState.reviewPly = Math.min(appState.moves.length, appState.reviewPly + 1); draw(); };
-    nav.appendChild(prev); nav.appendChild(next);
-    root.appendChild(nav);
-    const back = document.createElement("button");
-    back.className = "btn primary";
-    back.textContent = "До партії";
+    nav.appendChild(prev); nav.appendChild(next); root.appendChild(nav);
+    const back = document.createElement("button"); back.className = "btn primary"; back.textContent = "До партії";
     back.onclick = () => { appState.screen = "game"; draw(); };
     root.appendChild(back);
     return;
   }
+  const isOn = appState.mode === "online";
+  if (isOn) {
+    const opp = appState.online.opp;
+    const ob = document.createElement("div"); ob.className = "opp-bar";
+    ob.innerHTML = `<span>${opp.name}</span><span>${opp.elo} Elo · Профіль</span>`;
+    ob.onclick = () => { appState.online.showOpp = !appState.online.showOpp; draw(); };
+    root.appendChild(ob);
+    if (appState.online.showOpp) {
+      const card = document.createElement("div"); card.className = "tr-box tr-note";
+      card.textContent = `${opp.name} · ${opp.elo} Elo · Перемог: ${opp.w}, Нічиїх: ${opp.d}, Поразок: ${opp.l}`;
+      root.appendChild(card);
+    }
+  }
   if (appState.timeId !== "off") {
-    const bar = document.createElement("div");
-    bar.className = "clocks";
+    const bar = document.createElement("div"); bar.className = "clocks";
     bar.innerHTML = `<div class="clk ${appState.turn === "b" ? "turn" : ""}"><span>Чорні</span><span id="clk-b">${fmtTime(appState.clockB)}</span></div><div class="clk ${appState.turn === "w" ? "turn" : ""}"><span>Білі</span><span id="clk-w">${fmtTime(appState.clockW)}</span></div>`;
     root.appendChild(bar);
   }
-  const st = document.createElement("div");
-  st.className = "status";
-  st.textContent = appState.status;
-  root.appendChild(st);
+  const st = document.createElement("div"); st.className = "status"; st.textContent = appState.status; root.appendChild(st);
   const leg = validMoves(appState.grid, appState.turn, appState);
   const dots = appState.selected ? leg.filter((m) => m[0] === appState.selected[0] && m[1] === appState.selected[1]) : [];
-  root.appendChild(renderGridV2(appState.grid, dots, appState.mode === "trainer" ? appState.pack : null));
+  root.appendChild(renderGridV2(appState.grid, dots, appState.mode === "trainer" ? appState.pack : null, isOn && appState.online.mySide === "b"));
   if (appState.mode === "trainer") root.appendChild(renderTrainerPanelV2(appState, draw));
-  const row = document.createElement("div");
-  row.className = "row-2";
-  const rev = document.createElement("button");
-  rev.className = "btn";
-  rev.textContent = "Аналіз";
-  rev.onclick = () => { appState.reviewPly = 0; appState.screen = "review"; draw(); };
-  const back = document.createElement("button");
-  back.className = "btn";
-  back.textContent = "Меню";
-  back.onclick = () => { appState.screen = "menu"; draw(); };
-  row.appendChild(rev); row.appendChild(back);
+  if (isOn && appState.online.drawIncoming && !appState.over) {
+    const box = document.createElement("div"); box.className = "tr-box";
+    box.innerHTML = `<div class="tr-head">${appState.online.opp.name} пропонує нічию</div>`;
+    const r = document.createElement("div"); r.className = "row-2";
+    const ok = document.createElement("button"); ok.className = "btn primary"; ok.textContent = "Прийняти";
+    ok.onclick = () => { appState.online.drawIncoming = false; sendOnlineV2(appState, { type: "draw_accept" }); appState.over = true; appState.status = "Нічия за згодою"; draw(); };
+    const no = document.createElement("button"); no.className = "btn"; no.textContent = "Відхилити";
+    no.onclick = () => { appState.online.drawIncoming = false; sendOnlineV2(appState, { type: "draw_decline" }); draw(); };
+    r.appendChild(ok); r.appendChild(no); box.appendChild(r); root.appendChild(box);
+  }
+  const row = document.createElement("div"); row.className = "row-2";
+  if (isOn) {
+    const dr = document.createElement("button"); dr.className = "btn";
+    dr.textContent = appState.online.drawSent ? "Запит надіслано" : "Нічия";
+    dr.onclick = () => { if (!appState.over && !appState.online.drawSent) { appState.online.drawSent = true; sendOnlineV2(appState, { type: "draw_offer" }); draw(); } };
+    const rs = document.createElement("button"); rs.className = "btn"; rs.textContent = "Здатися";
+    rs.onclick = () => { if (!appState.over) { sendOnlineV2(appState, { type: "resign" }); appState.over = true; appState.status = "Поразка: здача партії"; draw(); } };
+    row.appendChild(dr); row.appendChild(rs);
+  } else {
+    const rev = document.createElement("button"); rev.className = "btn"; rev.textContent = "Аналіз";
+    rev.onclick = () => { appState.reviewPly = 0; appState.screen = "review"; draw(); };
+    const back = document.createElement("button"); back.className = "btn"; back.textContent = "Меню";
+    back.onclick = () => { appState.screen = "menu"; draw(); };
+    row.appendChild(rev); row.appendChild(back);
+  }
   root.appendChild(row);
+  if (isOn) {
+    const exit = document.createElement("button"); exit.className = "btn"; exit.textContent = "Меню";
+    exit.onclick = () => { stopOnlineV2(appState); appState.screen = "menu"; draw(); };
+    root.appendChild(exit);
+  }
 }
 if (!window.__v2Clk) window.__v2Clk = setInterval(tickClock, 500);
 draw();

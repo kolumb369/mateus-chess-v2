@@ -66,3 +66,7 @@ html, body {
 .tr-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .tr-note { font-size: 12px; color: #B4B9C4; line-height: 1.35; }
 .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.v2-inp { height: 42px; border-radius: 9px; border: 1px solid #32363F; background: #181A1F; color: #ECEEF2; padding: 0 12px; font-size: 14px; }
+.opp-bar { background: #1E2025; border: 1px solid #32363F; border-radius: 9px; padding: 8px 12px; display: flex; justify-content: space-between; font-size: 13px; color: #ECEEF2; cursor: pointer; }
+.opp-bar span:last-child { color: #DFC5A4; font-weight: 600; }
