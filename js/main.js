@@ -12,6 +12,9 @@ const appState = {
   castle: cloneCastle(FRESH_CASTLE),
   ep: null,
   halfMoves: 0,
+  moves: [],
+  reviewPly: 0,
+  pack: null,
   selected: null,
   status: "Твій хід (білі)"
 };
@@ -25,8 +28,10 @@ function resetMatch(mode) {
   appState.castle = cloneCastle(FRESH_CASTLE);
   appState.ep = null;
   appState.halfMoves = 0;
+  appState.moves = [];
   appState.selected = null;
   syncClocksFromPreset(appState);
+  appState.pack = mode === "trainer" ? buildTrainerPackV2(appState) : null;
   appState.status = "Твій хід (білі)";
   draw();
 }
@@ -54,7 +59,7 @@ function tickClock() {
 }
 
 function tapSquare(r, c) {
-  if (appState.over) return;
+  if (appState.over || appState.screen !== "game") return;
   const leg = validMoves(appState.grid, appState.turn, appState);
   if (appState.selected) {
     const [sr, sc] = appState.selected;
@@ -62,17 +67,16 @@ function tapSquare(r, c) {
     if (mv) {
       const mover = appState.turn;
       stepPiece(appState.grid, mv, appState);
-      if (!appState.clockStarted) {
-        appState.clockStarted = true;
-        appState.lastTick = Date.now();
-      }
+      appState.moves.push(mv);
+      if (!appState.clockStarted) { appState.clockStarted = true; appState.lastTick = Date.now(); }
       addMoveIncrement(appState, mover);
       appState.selected = null;
       appState.turn = mover === "w" ? "b" : "w";
-      if (appState.mode === "bot" && appState.turn === "b") {
+      if ((appState.mode === "bot" || appState.mode === "trainer") && appState.turn === "b") {
         const reply = searchBestMoveTimed(appState.grid, appState, "b", 3, 240).move;
         if (reply) {
           stepPiece(appState.grid, reply, appState);
+          appState.moves.push(reply);
           addMoveIncrement(appState, "b");
           appState.turn = "w";
         }
@@ -80,8 +84,10 @@ function tapSquare(r, c) {
       const nextLeg = validMoves(appState.grid, appState.turn, appState);
       if (!nextLeg.length) {
         appState.over = true;
+        appState.pack = null;
         appState.status = isKingAttackedStrict(appState.grid, appState.turn) ? "Мат" : "Пат";
       } else {
+        appState.pack = appState.mode === "trainer" ? buildTrainerPackV2(appState) : null;
         appState.status = appState.turn === "w" ? "Хід білих" : "Хід чорних";
       }
       draw();
@@ -93,19 +99,69 @@ function tapSquare(r, c) {
   draw();
 }
 
+function renderGridV2(grid, dots, pack) {
+  const board = document.createElement("div");
+  board.className = "board";
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const sq = document.createElement("div");
+    const isSel = appState.screen === "game" && appState.selected && appState.selected[0] === r && appState.selected[1] === c;
+    const isDot = dots.some((m) => m[2] === r && m[3] === c);
+    sq.className = "sq" + (isSel ? " sel" : "") + (isDot ? " dot" : "");
+    const ch = grid[r][c];
+    if (ch) {
+      const key = (ch === ch.toUpperCase() ? "w" : "b") + ch.toUpperCase();
+      sq.innerHTML = `<img src="assets/pieces/2d-matte/${key}.png" alt="${key}">`;
+    }
+    sq.onclick = () => tapSquare(r, c);
+    board.appendChild(sq);
+  }
+  if (pack) board.insertAdjacentHTML("beforeend", buildArrowsV2(pack));
+  return board;
+}
+
 function draw() {
   const root = document.getElementById("app");
   root.innerHTML = "";
   if (appState.screen === "menu") {
     root.innerHTML = `<h1 class="title">MATEUS CHESS</h1><p class="sub">— ШАХОВИЙ ТРЕНАЖЕР —</p>`;
     root.appendChild(renderTimePicker(appState, draw));
-    [["Грати з ботом", "bot", true], ["Сам із собою", "solo", false]].forEach(([label, mode, prim]) => {
+    [["Грати з ботом", "bot", true], ["Тренажер", "trainer", false], ["Сам із собою", "solo", false]].forEach(([label, mode, prim]) => {
       const b = document.createElement("button");
       b.className = "btn" + (prim ? " primary" : "");
       b.textContent = label;
       b.onclick = () => resetMatch(mode);
       root.appendChild(b);
     });
+    return;
+  }
+  if (appState.screen === "review") {
+    const info = analyzeReviewStep(appState.moves, appState.reviewPly, "w");
+    const st = document.createElement("div");
+    st.className = "status";
+    st.textContent = `Аналіз · хід ${appState.reviewPly} / ${appState.moves.length}`;
+    root.appendChild(st);
+    root.appendChild(renderGridV2(info.grid, [], null));
+    const note = document.createElement("div");
+    note.className = "tr-box tr-note";
+    note.textContent = info.text;
+    root.appendChild(note);
+    const nav = document.createElement("div");
+    nav.className = "row-2";
+    const prev = document.createElement("button");
+    prev.className = "btn";
+    prev.textContent = "‹ Назад";
+    prev.onclick = () => { appState.reviewPly = Math.max(0, appState.reviewPly - 1); draw(); };
+    const next = document.createElement("button");
+    next.className = "btn";
+    next.textContent = "Вперед ›";
+    next.onclick = () => { appState.reviewPly = Math.min(appState.moves.length, appState.reviewPly + 1); draw(); };
+    nav.appendChild(prev); nav.appendChild(next);
+    root.appendChild(nav);
+    const back = document.createElement("button");
+    back.className = "btn primary";
+    back.textContent = "До партії";
+    back.onclick = () => { appState.screen = "game"; draw(); };
+    root.appendChild(back);
     return;
   }
   if (appState.timeId !== "off") {
@@ -120,29 +176,20 @@ function draw() {
   root.appendChild(st);
   const leg = validMoves(appState.grid, appState.turn, appState);
   const dots = appState.selected ? leg.filter((m) => m[0] === appState.selected[0] && m[1] === appState.selected[1]) : [];
-  const board = document.createElement("div");
-  board.className = "board";
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const sq = document.createElement("div");
-      const isSel = appState.selected && appState.selected[0] === r && appState.selected[1] === c;
-      const isDot = dots.some((m) => m[2] === r && m[3] === c);
-      sq.className = "sq" + (isSel ? " sel" : "") + (isDot ? " dot" : "");
-      const ch = appState.grid[r][c];
-      if (ch) {
-        const key = (ch === ch.toUpperCase() ? "w" : "b") + ch.toUpperCase();
-        sq.innerHTML = `<img src="assets/pieces/2d-matte/${key}.png" alt="${key}">`;
-      }
-      sq.onclick = () => tapSquare(r, c);
-      board.appendChild(sq);
-    }
-  }
-  root.appendChild(board);
+  root.appendChild(renderGridV2(appState.grid, dots, appState.mode === "trainer" ? appState.pack : null));
+  if (appState.mode === "trainer") root.appendChild(renderTrainerPanelV2(appState, draw));
+  const row = document.createElement("div");
+  row.className = "row-2";
+  const rev = document.createElement("button");
+  rev.className = "btn";
+  rev.textContent = "Аналіз";
+  rev.onclick = () => { appState.reviewPly = 0; appState.screen = "review"; draw(); };
   const back = document.createElement("button");
   back.className = "btn";
-  back.textContent = "Головне меню";
+  back.textContent = "Меню";
   back.onclick = () => { appState.screen = "menu"; draw(); };
-  root.appendChild(back);
+  row.appendChild(rev); row.appendChild(back);
+  root.appendChild(row);
 }
 if (!window.__v2Clk) window.__v2Clk = setInterval(tickClock, 500);
 draw();
