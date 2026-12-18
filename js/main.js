@@ -111,8 +111,8 @@ function tapSquare(r, c) {
 function renderGridV2(grid, dots, pack, flipped) {
   const board = document.createElement("div");
   board.className = "board";
-  const rows = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] :;
-  const cols = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] :;
+  const rows = Array.from({ length: 8 }, (_, i) => (flipped ? 7 - i : i));
+  const cols = Array.from({ length: 8 }, (_, i) => (flipped ? 7 - i : i));
   rows.forEach((r) => cols.forEach((c) => {
     const sq = document.createElement("div");
     const isSel = appState.screen === "game" && appState.selected && appState.selected[0] === r && appState.selected[1] === c;
