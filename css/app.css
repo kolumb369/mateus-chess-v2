@@ -49,3 +49,12 @@ html, body {
 }
 .sq img { width: 88%; height: 88%; object-fit: contain; pointer-events: none; }
 .status { text-align: center; font-size: 13px; color: #C5CAD3; }
+
+.tc-box { background: #181A1F; border: 1px solid #2C3038; border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.tc-lbl { font-size: 11px; color: #8E939E; letter-spacing: 0.6px; text-transform: uppercase; }
+.tc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tc-pill { height: 34px; border-radius: 8px; border: 1px solid #32363F; background: #1E2025; color: #ECEEF2; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tc-pill.on { background: #DFC5A4; border-color: #DFC5A4; color: #141518; }
+.clocks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.clk { background: #1E2025; border: 1px solid #32363F; border-radius: 8px; padding: 7px 10px; display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; }
+.clk.turn { border-color: #DFC5A4; color: #DFC5A4; }
